@@ -60,9 +60,11 @@ def unified_clip_feature_extraction(
     with open(pkl_path, "rb") as f:
         dataset = pickle.load(f)
 
-    image_names = dataset.image_name
-    labels = dataset.label
+    train_indices = np.asarray(dataset.partition["train"], dtype=np.int64).reshape(-1)
+    image_names = [dataset.image_name[i] for i in train_indices]
+    labels = np.asarray(dataset.label)[train_indices]
     root = dataset.root
+    print(f"Training split images: {len(image_names)}")
 
     attribute_images = defaultdict(list)
     
@@ -274,6 +276,7 @@ def unified_clip_feature_extraction(
         "attribute_sample_counts": attribute_sample_counts,
         "attribute_available_counts": attribute_available_counts,
         "sampling_config": {
+            "split": "train",
             "samples_per_attribute": samples_per_attribute,
             "random_seed": random_seed,
             "blur_threshold": blur_threshold,
@@ -300,16 +303,16 @@ def unified_clip_feature_extraction(
 
 
 if __name__ == "__main__":
-    pkl_path = "/media/amax/836e911f-c5c3-4c4b-91f2-41bb8f3f5cb61/DATA/pad.pkl"
-    entity_text_path = '/media/amax/836e911f-c5c3-4c4b-91f2-41bb8f3f5cb61/DATA/KGPAR/dataset/hy/pa100k.txt'
-    output_path = '/media/amax/836e911f-c5c3-4c4b-91f2-41bb8f3f5cb61/DATA/KGPAR/dataset/hy/pa100k_unified_clip_features_10.pt'
+    pkl_path = "/media/amax/836e911f-c5c3-4c4b-91f2-41bb8f3f5cb6/DATA/wushujuan/pad.pkl"
+    entity_text_path = '/media/amax/836e911f-c5c3-4c4b-91f2-41bb8f3f5cb6/DATA/wushujuan/KGPAR/dataset/hy/pa100k.txt'
+    output_path = '/media/amax/836e911f-c5c3-4c4b-91f2-41bb8f3f5cb6/DATA/wushujuan/KGPAR/dataset/hy/pa100k_unified_clip_features_10.pt'
 
     result = unified_clip_feature_extraction(
         pkl_path=pkl_path,
         entity_text_path=entity_text_path,
         output_path=output_path,
         clip_model_name="ViT-L/14",
-        download_root='/media/amax/836e911f-c5c3-4c4b-91f2-41bb8f3f5cb61/DATA/KGPAR',
+        download_root='/media/amax/836e911f-c5c3-4c4b-91f2-41bb8f3f5cb6/DATA/wushujuan/KGPAR',
         samples_per_attribute=10,
         random_seed=42,
         blur_threshold=100.0,
