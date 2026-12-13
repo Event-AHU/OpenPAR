@@ -7,23 +7,37 @@ import torch
 from torchvision import transforms
 import sys, os
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
+# Match the visual-prompt configuration used by the MSP60K checkpoint.
+sys.argv = [
+    sys.argv[0], "MSP60K", "--use_div", "--use_vismask", "--use_GL",
+    "--use_textprompt", "--use_mm_former", "--mm_layers", "1",
+    "--div_num", "4", "--overlap_row", "2", "--text_prompt", "3",
+    "--vis_prompt", "50", "--vis_depth", "24",
+]
 from clip import clip
 from collections import defaultdict
 import random
 import cv2
+
+HY_DIR = os.path.dirname(os.path.abspath(__file__))
+KGPAR_DIR = os.path.dirname(os.path.dirname(HY_DIR))
+WORKSPACE_DIR = os.path.dirname(KGPAR_DIR)
 
 def unified_clip_feature_extraction(
     pkl_path,
     entity_text_path,
     output_path,
     clip_model_name="ViT-L/14",
-    download_root='/media/amax/KGPAR',
+    download_root=None,
     samples_per_attribute=10,
     random_seed=42,
     blur_threshold=50.0,
-    enable_blur_detection=True
+    enable_blur_detection=True,
+    split="train",
 ):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    if download_root is None:
+        download_root = KGPAR_DIR
     
     random.seed(random_seed)
     np.random.seed(random_seed)
@@ -55,7 +69,7 @@ def unified_clip_feature_extraction(
         clip_model, preprocess = clip.load(clip_model_name, device=device, download_root=download_root)
         clip_model.eval()
     except Exception as e:
-        return None
+        raise RuntimeError(f"Failed to load CLIP model from {download_root}") from e
 
     text_tokens = clip.tokenize(text_lines).to(device)
     with torch.no_grad():
@@ -65,9 +79,17 @@ def unified_clip_feature_extraction(
     with open(pkl_path, "rb") as f:
         dataset = pickle.load(f)
 
-    image_names = dataset.image_name
-    labels = dataset.label
+    if split not in dataset.partition:
+        raise ValueError(f"Split {split!r} is missing from {pkl_path}")
+    split_indices = np.asarray(dataset.partition[split], dtype=np.int64).reshape(-1)
+    image_names = [dataset.image_name[i] for i in split_indices]
+    labels = np.asarray(dataset.label)[split_indices]
     root = dataset.root
+    if not os.path.isdir(root):
+        root = os.path.join(WORKSPACE_DIR, "MSP60K", "SUBMIT", "degrade_images")
+    if not os.path.isdir(root):
+        raise FileNotFoundError(f"MSP60K image directory does not exist: {root}")
+    print(f"Sampling {split} split: {len(image_names)} images from {root}")
 
     attribute_images = defaultdict(list)
     
@@ -89,7 +111,13 @@ def unified_clip_feature_extraction(
         available_count = len(available_images)
         attribute_available_counts[attr_idx] = available_count
         
-        if available_count <= samples_per_attribute:
+        if available_count == 0:
+            selected_indices = []
+            attribute_sample_counts[attr_idx] = 0
+        elif available_count < samples_per_attribute:
+            selected_indices = random.choices(available_images, k=samples_per_attribute)
+            attribute_sample_counts[attr_idx] = samples_per_attribute
+        elif available_count == samples_per_attribute:
             selected_indices = available_images.copy()
             attribute_sample_counts[attr_idx] = available_count
         else:
@@ -107,6 +135,7 @@ def unified_clip_feature_extraction(
     error_count = 0
     blur_rejected_count = 0
     image_replace_count = 0
+    error_examples = []
 
     for attr_idx in tqdm(range(len(text_lines))):
         selected_indices = selected_indices_per_attribute[attr_idx]
@@ -156,6 +185,8 @@ def unified_clip_feature_extraction(
 
                 except Exception as e:
                     error_count += 1
+                    if len(error_examples) < 5:
+                        error_examples.append(f"{img_name}: {type(e).__name__}: {e}")
                     continue
         
         else:
@@ -250,10 +281,16 @@ def unified_clip_feature_extraction(
 
                 except Exception as e:
                     error_count += 1
+                    if len(error_examples) < 5:
+                        error_examples.append(f"{img_name}: {type(e).__name__}: {e}")
                     continue
 
     if len(all_image_features_list) == 0:
-        return None
+        raise RuntimeError(
+            "No image features were extracted. "
+            f"Errors: {error_count}, blur-rejected: {blur_rejected_count}. "
+            f"Examples: {error_examples}"
+        )
 
     image_features = torch.stack(all_image_features_list)
     image_labels = torch.stack(all_image_labels_list)
@@ -279,6 +316,7 @@ def unified_clip_feature_extraction(
         "attribute_sample_counts": attribute_sample_counts,
         "attribute_available_counts": attribute_available_counts,
         "sampling_config": {
+            "split": split,
             "samples_per_attribute": samples_per_attribute,
             "random_seed": random_seed,
             "blur_threshold": blur_threshold,
@@ -294,6 +332,11 @@ def unified_clip_feature_extraction(
 
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     torch.save(data, output_path)
+    print(
+        f"Saved features {tuple(all_features.shape)} to {output_path}. "
+        f"Processed images: {processed_count}, errors: {error_count}, "
+        f"blur-rejected: {blur_rejected_count}, replacements: {image_replace_count}."
+    )
 
     for attr_idx in range(len(text_lines)):
         attr_key = attribute_keys[attr_idx]
@@ -305,18 +348,21 @@ def unified_clip_feature_extraction(
 
 
 if __name__ == "__main__":
-    pkl_path = "/media/amax/836e911f-c5c3-4c4b-91f2-41bb8f3f5cb61/DATA/MSP60K/SUBMIT/dataset_random.pkl"
-    entity_text_path = '/media/amax/836e911f-c5c3-4c4b-91f2-41bb8f3f5cb61/DATA/KGPAR/dataset/hy/msp60k.txt'
-    output_path = '/media/amax/836e911f-c5c3-4c4b-91f2-41bb8f3f5cb61/DATA/KGPAR/dataset/hy/msp60k_unified_clip_features_10.pt'
+    pkl_path = os.path.join(
+        WORKSPACE_DIR, "MSP60K", "SUBMIT", "dataset_random.pkl"
+    )
+    entity_text_path = os.path.join(HY_DIR, "msp60k.txt")
+    output_path = os.path.join(HY_DIR, "msp60k_unified_clip_features_10.pt")
 
     result = unified_clip_feature_extraction(
         pkl_path=pkl_path,
         entity_text_path=entity_text_path,
         output_path=output_path,
         clip_model_name="ViT-L/14",
-        download_root='/media/amax/836e911f-c5c3-4c4b-91f2-41bb8f3f5cb61/DATA/KGPAR',
+        download_root=KGPAR_DIR,
         samples_per_attribute=10,
         random_seed=42,
         blur_threshold=100.0,
-        enable_blur_detection=True
+        enable_blur_detection=True,
+        split="train",
     )
