@@ -1,0 +1,20 @@
+{
+  "dataset": "duke",
+  "modality": "missing",
+  "seed": 605,
+  "batch_size": 64,
+  "workers": 3,
+  "teacher_epochs": 60,
+  "student_epochs": 100,
+  "lr": 0.004,
+  "weight_decay": 0.0001,
+  "threshold": 0.45,
+  "drop_path": 0.2,
+  "temperature": 1.0,
+  "feature": 1000,
+  "retrieval": 30,
+  "response": 52.5,
+  "feature_kind": "mse",
+  "retrieval_kind": "l1",
+  "response_kind": "smooth_l1"
+}
