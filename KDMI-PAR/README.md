@@ -6,17 +6,7 @@
 
 KDPAR trains a student to recognize pedestrian attributes from **one visible frame**. A two-branch teacher sees paired RGB and event frames during training. The student learns the teacher's token features, attribute-specific retrieval behavior and logits. At inference the student runs on its own.
 
-```mermaid
-flowchart LR
-  R[Paired RGB and event frames] --> T[Frozen teacher]
-  V[One visible frame] --> S[Student]
-  T --> D[Feature and response losses]
-  S --> D
-  T --> K[Attribute retrieval loss]
-  S --> K
-  G[Graph of training positives] --> K
-  S --> A[Attribute probabilities]
-```
+![KDPAR framework. A two-branch RGB-event teacher transfers features, attribute responses, and knowledge graph retrieval to a single-frame student.](docs/KDPAR_framework.png)
 
 ## Results
 
