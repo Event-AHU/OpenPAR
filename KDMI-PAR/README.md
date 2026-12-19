@@ -43,7 +43,7 @@ The code reads the EventPAR files directly. For Duke, it reproduces the publishe
 
 | Contents | Baidu Netdisk link | Access code |
 |---|---|---|
-| Teacher and student models, ablations and comparison methods |  |  |
+| Teacher and student models, ablations and comparison methods | https://pan.baidu.com/s/1x3fBdiHNwwBC5Bm8dWB0Gg?pwd=g154 | g154  |
 
 Use the `group` and `parts` columns in `models.csv` to find the required volumes. The main model IDs are listed below in the order **teacher, Event-only student, missing-modality student**.
 
