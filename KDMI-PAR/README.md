@@ -2,7 +2,7 @@
 
 **Knowledge Graph-Guided Distillation for Modality-Incomplete RGB-Event Pedestrian Attribute Recognition**
 
-[中文指南](README_zh.md) · [Data and protocols](docs/protocol.md) · [Reference configurations](configs)
+[中文指南](README_zh.md) · [Public data and model weights](#public-data-and-model-weights) · [Data and protocols](docs/protocol.md) · [Reference configurations](configs)
 
 KDPAR trains a student to recognize pedestrian attributes from **one visible frame**. A two-branch teacher sees paired RGB and event frames during training. The student learns the teacher's token features, attribute-specific retrieval behavior and logits. At inference the student runs on its own.
 
@@ -18,6 +18,39 @@ The following instance F1 scores (%) are the reference results reported in the m
 | EventPAR | Fixed RGB or event | 89.29 | [eventpar_missing.json](configs/eventpar_missing.json) |
 | DukeMTMC-VID-Attribute | Event only | 73.05 | [duke_event.json](configs/duke_event.json) |
 | DukeMTMC-VID-Attribute | Fixed RGB or event | 76.59 | [duke_missing.json](configs/duke_missing.json) |
+
+## Public data and model weights
+
+### Datasets and protocols
+
+The [EventPAR benchmark](https://github.com/Event-AHU/OpenPAR/blob/main/EventPAR_Benchmark/readme.md#eventpar-dataset) provides the dataset links below. Follow the [directory layout](docs/protocol.md#data-layout) and preserve the sample order in the prepared annotations.
+
+| Dataset | Downloads | Knowledge graph index | Missing-modality assignments |
+|---|---|---|---|
+| EventPAR | [Original data](https://pan.baidu.com/s/1qhRgMnky0Mqj3AewOIOgUQ?pwd=5sxr) · [Dropbox mirror](https://www.dropbox.com/scl/fo/rl0w4xvr5cpovxznsyh6z/AL243O1R5CjyBUD-uLtkTac?rlkey=mc3lf6epp8f3spyhz2mm7lkmx&st=wrbdfbo5&dl=0) · [Annotations](https://www.dropbox.com/scl/fi/d4o3iibt9evjboz0g927h/reordered_all.json?rlkey=l4akwj7y9tw7d6uvcblab903v&st=9rsyo2s1&dl=0) | [eventpar_slots.json](kdpar/protocols/eventpar_slots.json) | [eventpar_visibility.json](kdpar/protocols/eventpar_visibility.json) |
+| DukeMTMC-VID-Attribute | [Simulated events for Duke and MARS](https://pan.quark.cn/s/976d3b0c95f6) · Select Duke | [duke_slots.json](kdpar/protocols/duke_slots.json) | [duke_visibility.json](kdpar/protocols/duke_visibility.json) |
+
+For EventPAR, use the [benchmark preprocessing script](https://github.com/Event-AHU/OpenPAR/blob/main/EventPAR_Benchmark/VRWKV_PAR_Backbone/dataset/preprocess/EventPAR.py) to convert `reordered_all.json` to `dataset_reorder.pkl`. The script requires `sentence-transformers`. Update its file paths and keep its default seed and split. For Duke, pair the simulated events with the corresponding RGB tracks and `pad_duke.pkl`.
+
+The four files in [`kdpar/protocols/`](kdpar/protocols/) document two separate choices.
+
+- **Graph indices** identify the training examples used for each attribute. EventPAR uses global annotation rows for 1,000 examples across 50 attributes. Duke uses row positions within `trainval` for 642 examples across 36 attributes.
+- **Missing-modality assignments** fix the visible input for each sample or track. `0` selects RGB and `1` selects event. EventPAR starts at the first entry for each split. Duke has separate `trainval` and `test` arrays.
+
+The code reads the EventPAR files directly. For Duke, it reproduces the published indices and assignments with seed 605.
+
+### Paper checkpoints
+
+| Contents | Baidu Netdisk link | Access code |
+|---|---|---|
+| Teacher and student models, ablations and comparison methods |  |  |
+
+Use the `group` and `parts` columns in `models.csv` to find the required volumes. The main model IDs are listed below in the order **teacher, Event-only student, missing-modality student**.
+
+- **EventPAR** (`01_EventPAR`) — `teacher_eventpar`, `e_ref`, `m_r02`
+- **Duke** (`02_Duke`) — `teacher_duke`, `d14_e_k100`, `d2_smooth_near`
+
+Keep `catalog.json`, `restore.py` and the downloaded volumes in one directory. For example, run `python restore.py e_ref m_r02 --to ./restored` there to extract and verify both EventPAR students.
 
 ## Install and run a CPU check
 
@@ -35,7 +68,7 @@ The tests use small synthetic inputs and reduced-width models. They cover teache
 
 ## Reproduce a run
 
-Obtain the annotations and paired frames from the dataset providers. Follow the [directory layout](docs/protocol.md) and provide the original [ViT-B/16 initialization](https://github.com/rwightman/pytorch-image-models/releases/download/v0.1-vitjx/jx_vit_base_p16_224-80ecf9dd.pth). The repository contains protocol indices and code. Datasets, pretrained weights, trained checkpoints and third-party comparison methods are excluded.
+Prepare the [datasets](#datasets-and-protocols) and place the [ViT-B/16 initialization weights](https://github.com/rwightman/pytorch-image-models/releases/download/v0.1-vitjx/jx_vit_base_p16_224-80ecf9dd.pth) in `weights/`.
 
 The example below trains one teacher and both students on EventPAR. Change `DATASET` and `ROOT` to use Duke. Use a fresh output directory for each experiment.
 
@@ -87,4 +120,4 @@ The result is JSON with one probability per attribute and the list of positive a
 - [Distillation](kdpar/losses.py) compares similarity scores or retrieved prototypes according to the visible-input setting.
 - [Protocol details](docs/protocol.md) describe the loss weights, data splits, frame selection, metrics and ablations.
 
-The ViT weight layout follows Ross Wightman's [pytorch-image-models](https://github.com/huggingface/pytorch-image-models). For the RGB-event benchmark, see the [EventPAR project](https://github.com/Event-AHU/OpenPAR/tree/main/EventPAR_Benchmark). Please follow the original providers' terms for data and pretrained models.
+The ViT weight layout follows Ross Wightman's [pytorch-image-models](https://github.com/huggingface/pytorch-image-models). Please follow the original providers' terms for data and pretrained models.
